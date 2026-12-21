@@ -4,6 +4,15 @@ import * as mw from "../src/middleware.mjs"
 import { SKIP_MODEL } from "../src/names.mjs"
 
 const ASK = "Describe your most recent action in 3-5 words."
+const NEW_ASK =
+  "<task>\nInspect the gateway middleware\n</task>\n" +
+  "<recent_steps>\ndid: Bash - ls internal/gateway\n</recent_steps>\n" +
+  "<tools-used-before-summary>Bash</tools-used-before-summary>\n\n" +
+  "Describe the agent's most recent action in 3-5 words using present tense (-ing). Name the file or function, not the branch.\n\n" +
+  'Previous: "Reading middleware.go" — keep it if the agent is still doing that; otherwise say what is new.\n\n' +
+  'Good: "Reading runAgent.ts"\n' +
+  'Bad (past tense): "Analyzed the branch diff"\n\n' +
+  "Write the label in chinese. Keep technical terms and code identifiers in their original form."
 
 function summary({ model = "claude-sonnet-5", text = ASK, content } = {}) {
   return {
@@ -31,6 +40,17 @@ test("a Claude Code AgentSummary is sent to the local skip model", () => {
   assert.equal(body.messages[0].content[0].text, ASK)
 })
 
+test("Claude Code 2.1.353's <task> AgentSummary prompt is skipped too", () => {
+  for (const content of [NEW_ASK, [{ type: "text", text: NEW_ASK }]]) {
+    const body = summary({ content })
+    const c = ctx()
+    const out = mw.onRequest(body, c)
+    assert.equal(out, body)
+    assert.equal(body.model, SKIP_MODEL)
+    assert.equal(c.state.asked, "claude-sonnet-5")
+  }
+})
+
 test("string content is matched too", () => {
   const body = summary({ content: ASK })
   const c = ctx()
@@ -45,6 +65,8 @@ test("the last part of the last user message must be the ask", () => {
     "the last part is not text": summary({ content: [{ type: "text", text: ASK }, { type: "image", source: {} }] }),
     "no 3-5 words": summary({ text: "Describe your most recent action in a sentence." }),
     "no Describe your prefix": summary({ text: "Please describe your most recent action in 3-5 words." }),
+    "task wrapper without the summary ask": summary({ text: "<task>\nInspect the gateway\n</task>" }),
+    "task wrapper with old wording": summary({ text: "<task>\nDescribe your most recent action in 3-5 words.\n</task>" }),
     "no text": summary({ text: "   " }),
     "no messages": { model: "claude-sonnet-5", max_tokens: 64, messages: [] },
   }

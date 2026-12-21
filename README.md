@@ -6,7 +6,7 @@
 
 ## 它做什么
 
-Claude Code 在子代理运行期间每隔几秒会向模型发一个请求（"Describe your most recent action in 3-5 words."），附上子代理的整段会话——它只用来在 Claude Code 的界面里显示一行进度标签。
+Claude Code 在子代理运行期间每隔几秒会向模型发一个请求，附上子代理的上下文——它只用来在 Claude Code 的界面里显示一行进度标签。旧版提示词是 "Describe your most recent action in 3-5 words."；2.1.353 起改成了 `<task>` / `<recent_steps>` / `<tools-used-before-summary>` 包裹的 "Describe the agent's most recent action in 3-5 words using present tense (-ing)…"。
 
 装上这个插件后，这类请求由 magpie 和插件直接回答成一句固定文案：
 
@@ -18,7 +18,12 @@ Claude Code 在子代理运行期间每隔几秒会向模型发一个请求（"D
 
 一个包里有两半（`package.json` 里 `main` 和 `magpie.middleware` 同时声明）：
 
-- **网关中间件**（`src/middleware.mjs`，跑在网关进程里的 moejs）：对 Anthropic Messages 请求，按与 magpie 自己检测 AgentSummary 相同的规则识别摘要请求——最后一条 `user` 消息的最后一个 text 部分（或字符串内容）去掉首尾空白后以 `Describe your`（后跟空格）开头且包含 `in 3-5 words`。命中后把 `model` 改成插件自带的本地模型 `magpie-skip/skip`；回复里的模型名再改回原来请求的模型名（非流式在 `onResponse`，流式在 `message_start`）。
+- **网关中间件**（`src/middleware.mjs`，跑在网关进程里的 moejs）：对 Anthropic Messages 请求，识别最后一条 `user` 消息的最后一个 text 部分（或字符串内容）去掉首尾空白后：
+  - 旧格式：以 `Describe your` 开头且包含 `in 3-5 words`；
+  - 新格式（Claude Code 2.1.353+）：以 `<task>` 开头且包含 `Describe the agent's most recent action in 3-5 words`（或直接以 `Describe the agent's` 开头且包含 `in 3-5 words`）。
+
+  命中后把 `model` 改成插件自带的本地模型 `magpie-skip/skip`；回复里的模型名再改回原来请求的模型名（非流式在 `onResponse`，流式在 `message_start`）。
+
 - **provider 插件**（`src/plugin.mjs`，跑在 Bun 插件宿主里）：声明本地假 provider `magpie-skip` 和它的模型 `skip`（`@ai-sdk/anthropic`，即 Anthropic Messages 协议），`api` 指向一个永远不会被访问的本地地址。它的 `loader.fetch` 不发任何网络请求，直接返回一条正常的 Anthropic Messages 回复：`stream: false` 时是完整 JSON，`stream: true` 时是标准的 SSE 事件序列，文本是上面那句固定文案，`usage` 为 0。登录方式是 keyless，不需要任何密钥。
 
 `magpie-skip/skip` 只用于本地应答，**不要**把它选给任何 agent 用。账本/路由页里这些请求显示为路由到 `magpie-skip`，用量与成本均为 0；`kind` 仍由 magpie 按其内容推断为 `agent_summary_inferred`。

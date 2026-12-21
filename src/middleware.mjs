@@ -1,23 +1,28 @@
 // The gateway middleware half: Claude Code asks a model for a sub-agent's
-// progress ("Describe your most recent action in 3-5 words") every few
-// seconds of the sub-agent's run, carrying the sub-agent's whole
-// conversation, for a label in its UI only. magpie already detects those
-// requests by their content (internal/gateway/conversation_kind.go
-// agentSummaryReq) and records them as agent_summary_inferred. This
-// middleware sends them to the plugin's own local provider model
+// progress every few seconds of the sub-agent's run, carrying the
+// sub-agent's whole context, for a label in its UI only. Earlier versions
+// asked "Describe your most recent action in 3-5 words". Since 2.1.353 the
+// prompt wraps it as <task>, <recent_steps> and
+// <tools-used-before-summary>, then asks "Describe the agent's most recent
+// action in 3-5 words using present tense (-ing). Name the file or
+// function, not the branch." (with a "Previous:" hint and good/bad
+// examples). magpie already detects the earlier form by its content
+// (internal/gateway/conversation_kind.go agentSummaryReq). This
+// middleware sends either form to the plugin's own local provider model
 // (magpie-skip/skip) instead of the model the session uses, so nothing is
 // sent upstream; the provider half (src/plugin.mjs) answers them with a
 // fixed line.
 //
-// The middleware sees no User-Agent, so the match is the same last user
-// message magpie's detector uses: "Describe your ... in 3-5 words".
-// Claude Code is the client that asks it.
+// The middleware sees no User-Agent, so the match is the last user
+// message's text. Claude Code is the client that asks it.
 
 import { SKIP_MODEL } from "./names.mjs"
 
-// isAgentSummary mirrors magpie's agentSummaryReq: the last message is
-// the user's, and its last part is a text that starts "Describe your "
-// and holds " in 3-5 words".
+// isAgentSummary matches the last message being the user's, whose last
+// part is a text either starting "Describe your " and holding " in 3-5
+// words" (magpie's agentSummaryReq), or wrapped in Claude Code 2.1.353's
+// <task> form holding "Describe the agent's most recent action in 3-5
+// words".
 export function isAgentSummary(body) {
   const msgs = body && body.messages
   if (!Array.isArray(msgs) || msgs.length === 0) return false
@@ -28,7 +33,9 @@ export function isAgentSummary(body) {
   else if (Array.isArray(last.content) && last.content.length > 0) part = last.content[last.content.length - 1]
   if (!part || part.type !== "text" || typeof part.text !== "string") return false
   const ask = part.text.trim()
-  return ask.startsWith("Describe your ") && ask.includes(" in 3-5 words")
+  if (ask.startsWith("Describe your ") && ask.includes(" in 3-5 words")) return true
+  if (ask.startsWith("Describe the agent's ") && ask.includes(" in 3-5 words")) return true
+  return ask.startsWith("<task>") && ask.includes("Describe the agent's most recent action in 3-5 words")
 }
 
 export function onRequest(body, ctx) {

@@ -22,7 +22,7 @@ One package with both roles (`package.json` `main` + `magpie.middleware`); Bun r
 
 ## Invariants
 
-- The middleware matches the same last user message magpie's own detector does (`internal/gateway/conversation_kind.go` `agentSummaryReq`): last message role `user`, last content part (or a string content) a text whose trimmed form starts with `Describe your` followed by a space and contains `in 3-5 words`. Keep it in step with magpie when that changes.
+- The middleware matches the last user message of either AgentSummary prompt form: the earlier `Describe your ... in 3-5 words` (magpie's `internal/gateway/conversation_kind.go` `agentSummaryReq`), or Claude Code 2.1.353+'s `<task>` / `<recent_steps>` / `<tools-used-before-summary>` wrapper holding `Describe the agent's most recent action in 3-5 words` (also a bare `Describe the agent's ... in 3-5 words`). Last message role `user`, last content part (or a string content) a text. Keep it in step with Claude Code when that changes.
 - The middleware only acts on `ctx.protocol === "anthropic"`, and only when `body.model` is a string.
 - Provider id `magpie-skip`, model id `skip`, full id `magpie-skip/skip` live in `src/names.mjs` and nowhere else; the middleware rewrites to the full id and the provider's config matches it.
 - The provider fetch never touches the network: it returns a finished Anthropic Messages reply — whole JSON, or the standard SSE event sequence (`message_start`, `content_block_start`, `content_block_delta`, `content_block_stop`, `message_delta`, `message_stop`) when `stream` is true — with zero usage and the text `Magpie skips AgentSummary to save tokens`.
