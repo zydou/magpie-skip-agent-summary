@@ -1,0 +1,32 @@
+{
+  "name": "magpie-skip-agent-summary",
+  "version": "0.1.0",
+  "description": "Skip Claude Code's sub-agent progress summaries at the magpie gateway: a JS middleware routes the AgentSummary request to the plugin's local provider model, which answers it with a fixed line, so nothing goes upstream and no quota is spent",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "src/*.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "bun test"
+  },
+  "keywords": [
+    "magpie",
+    "magpie-plugin",
+    "magpie-provider",
+    "magpie-middleware",
+    "claude-code",
+    "agent-summary",
+    "skip"
+  ],
+  "license": "MIT",
+  "magpie": {
+    "middleware": "./src/middleware.mjs"
+  },
+  "engines": {
+    "bun": ">=1.4.0"
+  }
+}
